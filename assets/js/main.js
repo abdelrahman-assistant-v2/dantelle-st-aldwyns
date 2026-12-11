@@ -5,6 +5,25 @@
   'use strict';
 
   var head = document.querySelector('.site-head');
+
+  /* mobile nav: the inline row is hidden under 760px, so a MENU button drives it */
+  var navToggle = document.querySelector('.nav-toggle');
+  var navPanel = document.getElementById('site-nav');
+  if (navToggle && navPanel) {
+    var setNav = function (open) {
+      navPanel.classList.toggle('is-open', open);
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    navToggle.addEventListener('click', function () {
+      setNav(!navPanel.classList.contains('is-open'));
+    });
+    navPanel.addEventListener('click', function (e) {
+      if (e.target.closest('a')) setNav(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') setNav(false);
+    });
+  }
   var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav a'));
   var sections = navLinks
     .map(function (a) {
@@ -14,9 +33,15 @@
     .filter(Boolean);
 
   /* header: hairline shadow once the page moves */
+  var progressBar = document.querySelector('.scroll-progress');
+
   function onScroll() {
-    if (!head) return;
-    head.classList.toggle('is-stuck', window.scrollY > 8);
+    if (head) head.classList.toggle('is-stuck', window.scrollY > 8);
+    if (progressBar) {
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      var ratio = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+      progressBar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+    }
     markActive();
   }
 
@@ -61,6 +86,24 @@
     }, { rootMargin: '0px 0px -12% 0px', threshold: 0.08 });
     reveals.forEach(function (el) { io.observe(el); });
   }
+  /* the seam between sections draws itself in as it passes */
+  var stitches = Array.prototype.slice.call(document.querySelectorAll('.stitch'));
+  if (stitches.length) {
+    if (reduced || !('IntersectionObserver' in window)) {
+      stitches.forEach(function (el) { el.classList.add('is-in'); });
+    } else {
+      var sio = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-in');
+            sio.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.4 });
+      stitches.forEach(function (el) { sio.observe(el); });
+    }
+  }
+
   /* safety sweep: anything already inside the viewport becomes visible even if
      the observer callback lags (tall viewports, prerender, screenshot tools) */
   function revealSweep() {
@@ -68,6 +111,11 @@
       if (el.classList.contains('is-in')) return;
       var r = el.getBoundingClientRect();
       if (r.top < window.innerHeight + 200 && r.bottom > -200) el.classList.add('is-in');
+    });
+    stitches.forEach(function (el) {
+      if (el.classList.contains('is-in')) return;
+      var r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight + 100 && r.bottom > -100) el.classList.add('is-in');
     });
   }
   window.addEventListener('load', revealSweep);
@@ -89,145 +137,226 @@
     });
   });
 
-  /* ---- coverflow slideshow (our work) ---- */
-  var cf = document.querySelector('.cf');
-  if (cf) {
-    var cfStage = cf.querySelector('.cf-stage');
-    var cfSlides = Array.prototype.slice.call(cf.querySelectorAll('.cf-slide'));
-    var cfDots = Array.prototype.slice.call(cf.querySelectorAll('.cf-dot'));
-    var cfPrev = cf.querySelector('.cf-prev');
-    var cfNext = cf.querySelector('.cf-next');
-    var total = cfSlides.length;
-    var index = 0;
-    var SIDE = 0.62;            /* how far the neighbours sit, in card widths */
-    var drag = 0, startX = 0, moved = 0, pointer = null;
-
-    function cardWidth() {
-      return cfSlides[0].getBoundingClientRect().width || 1;
-    }
-
-    /* offset is the live drag distance; everything else is derived from a
-       fractional distance to the active card, so drags and snaps share one path */
-    function render(offset) {
-      var w = cardWidth();
-      var frac = (offset || 0) / (w * SIDE);
-      cfSlides.forEach(function (slide, i) {
-        var d = i - index;
-        if (d > total / 2) d -= total;
-        if (d < -total / 2) d += total;
-        var dd = d + frac;
-        var ad = Math.abs(dd);
-        var near = Math.min(ad, 1);
-        var far = Math.max(Math.min(ad, 2) - 1, 0);
-        var scale = 1 - 0.13 * near - 0.10 * far;
-        var blur = 3.4 * near + 4 * far;
-        /* neighbours are dimmed, not faded: keeping every card opaque means the
-           outgoing and incoming photos never show through each other mid-move */
-        var dim = 1 - 0.42 * near - 0.2 * far;
-        var op = ad <= 1 ? 1 : Math.max(0, 1 - (ad - 1) / 0.5);
-        slide.style.transform =
-          'translate(-50%,0) translateX(' + (dd * w * SIDE).toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
-        slide.style.opacity = op.toFixed(3);
-        slide.style.filter = 'blur(' + blur.toFixed(2) + 'px) brightness(' + dim.toFixed(3) + ')';
-        slide.style.zIndex = String(Math.round(30 - ad * 10));
-        slide.style.pointerEvents = ad < 0.6 ? 'auto' : 'none';
-        slide.classList.toggle('is-active', ad < 0.5);
-        slide.setAttribute('aria-hidden', ad < 0.5 ? 'false' : 'true');
-      });
-      cfDots.forEach(function (dot, i) {
-        dot.classList.toggle('is-on', i === index);
-        dot.setAttribute('aria-selected', i === index ? 'true' : 'false');
-      });
-    }
-
-    var movingTimer = null;
-    function go(next) {
-      index = (next + total) % total;
-      cf.classList.add('is-moving');
-      clearTimeout(movingTimer);
-      movingTimer = setTimeout(function () { cf.classList.remove('is-moving'); }, 700);
-      render(0);
-    }
-
-    if (cfPrev) cfPrev.addEventListener('click', function () { go(index - 1); });
-    if (cfNext) cfNext.addEventListener('click', function () { go(index + 1); });
-    cfDots.forEach(function (dot) {
-      dot.addEventListener('click', function () {
-        var i = parseInt(dot.getAttribute('data-i'), 10);
-        if (!isNaN(i)) go(i);
-      });
+  /* ---- scroll-linked drift: the hero posters and the brides columns move at
+     their own speeds. Transform only, so nothing in the page flow ever moves. ---- */
+  var hero = document.querySelector('.hero');
+  var driftCols = Array.prototype.slice.call(document.querySelectorAll('.bw-col'));
+  /* the columns' document-space box is cached, so the scroll frame never has to
+     force a layout just to find out where they are */
+  var colGeom = [];
+  function measureCols() {
+    var sy = window.scrollY || window.pageYOffset || 0;
+    colGeom = driftCols.map(function (col) {
+      var r = col.getBoundingClientRect();
+      return { top: r.top + sy, height: r.height };
     });
-    /* a tap on a side photo brings it forward */
-    cfSlides.forEach(function (slide, i) {
-      slide.addEventListener('click', function () {
-        if (moved > 8) return;
-        if (i !== index) go(i);
+  }
+  measureCols();
+  window.addEventListener('load', measureCols);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(measureCols); }
+  var posters = Array.prototype.slice.call(document.querySelectorAll('.poster'));
+  var wide = window.matchMedia('(min-width:761px)');
+  var driftQueued = false;
+
+  function driftFrame() {
+    driftQueued = false;
+    var vh = window.innerHeight;
+    var y = window.scrollY || window.pageYOffset || 0;
+
+    if (hero && posters.length) {
+      /* depth, not travel: each poster drifts a short distance on its own speed
+         and eases to a stop, so it never leaves its lane inside the hero */
+      var span = hero.offsetHeight || 700;
+      var t = Math.min(1, Math.max(0, y / span));
+      var eased = 1 - Math.pow(1 - t, 2);
+      posters.forEach(function (p, i) {
+        var amp = [26, 18, 34, 24][i % 4];
+        p.style.transform = wide.matches
+          ? 'translate3d(0,' + (-(eased * amp)).toFixed(1) + 'px,0)'
+          : '';
       });
-    });
-
-    if (cfStage) {
-      cfStage.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1); }
-      });
-
-      cfStage.addEventListener('pointerdown', function (e) {
-        if (e.button) return;
-        pointer = e.pointerId;
-        startX = e.clientX;
-        drag = 0;
-        moved = 0;
-        cf.classList.add('is-dragging');
-        if (cfStage.setPointerCapture) {
-          try { cfStage.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-      });
-
-      cfStage.addEventListener('pointermove', function (e) {
-        if (pointer === null || e.pointerId !== pointer) return;
-        drag = e.clientX - startX;
-        if (Math.abs(drag) > moved) moved = Math.abs(drag);
-        render(drag);
-      });
-
-      function endDrag(e) {
-        if (pointer === null || (e && e.pointerId !== pointer)) return;
-        pointer = null;
-        cf.classList.remove('is-dragging');
-        var step = drag < -cardWidth() * 0.16 ? 1 : (drag > cardWidth() * 0.16 ? -1 : 0);
-        drag = 0;
-        if (step) go(index + step); else render(0);
-        setTimeout(function () { moved = 0; }, 80);
-      }
-      cfStage.addEventListener('pointerup', endDrag);
-      cfStage.addEventListener('pointercancel', endDrag);
-      cfStage.addEventListener('dragstart', function (e) { e.preventDefault(); });
-
-      window.addEventListener('resize', function () { render(0); });
     }
 
-    render(0);
+    driftCols.forEach(function (col, i) {
+      var g = colGeom[i];
+      if (!g) return;
+      var top = g.top - y;
+      if (top + g.height < -260 || top > vh + 260) return;
+      var p = (top + g.height / 2 - vh / 2) / vh;
+      var amp = wide.matches ? [26, -18, 30, -22][i % 4] : [7, -5, 8, -6][i % 4];
+      col.style.translate = '0 ' + (p * amp).toFixed(1) + 'px';
+    });
   }
 
-  /* ---- hero collage: a slow parallax as the page scrolls away ---- */
-  var collage = document.querySelector('.collage');
-  var hero = document.querySelector('.hero');
-  if (collage && hero && !reduced && window.matchMedia('(min-width:761px)').matches) {
-    var pTicking = false;
-    var drift = function () {
-      var y = window.scrollY || window.pageYOffset || 0;
-      var span = hero.offsetHeight || 700;
-      if (y <= span + 200) {
-        collage.style.translate = '0 ' + (-(Math.min(y, span) * 0.055)).toFixed(1) + 'px';
-      }
-      pTicking = false;
+  if (!reduced) {
+    var queueDrift = function () {
+      if (driftQueued) return;
+      driftQueued = true;
+      window.requestAnimationFrame(driftFrame);
     };
-    window.addEventListener('scroll', function () {
-      if (pTicking) return;
-      pTicking = true;
-      window.requestAnimationFrame(drift);
-    }, { passive: true });
-    drift();
+    window.addEventListener('scroll', queueDrift, { passive: true });
+    window.addEventListener('resize', function () { measureCols(); queueDrift(); });
+    driftFrame();
+  }
+
+  /* ---- films: a slideshow, one reel at a time ---- */
+  var fs = document.querySelector('[data-films-slider]');
+  if (fs) {
+    var fsSlides = Array.prototype.slice.call(fs.querySelectorAll('.fs-slide'));
+    var fsDots = Array.prototype.slice.call(fs.querySelectorAll('.fs-dot'));
+    var fsPrev = fs.querySelector('.fs-prev');
+    var fsNext = fs.querySelector('.fs-next');
+    var fsTotal = fsSlides.length;
+    var fsIndex = 0;
+    var fsTimer = null;
+    var fsPlaying = false;      /* the visitor pressed play: the slideshow holds still */
+    var AUTOPLAY_MS = 6000;
+
+    function loadReel(slide) {
+      var v = slide.querySelector('.film-video');
+      if (!v || v.getAttribute('src')) return;
+      var src = v.getAttribute('data-src');
+      if (!src) return;
+      v.setAttribute('src', src);
+      v.load();
+    }
+
+    var fsStageEl = fs.querySelector('.fs-stage');
+    var fsSmall = window.matchMedia('(max-width:760px)');
+
+    function paint() {
+      var w = fsSlides[0] ? fsSlides[0].offsetWidth : 0;
+      var step = w * (fsSmall.matches ? 0.84 : 0.8);
+      fsSlides.forEach(function (slide, i) {
+        var d = i - fsIndex;
+        if (d > fsTotal / 2) d -= fsTotal;
+        if (d < -fsTotal / 2) d += fsTotal;
+        var ad = Math.abs(d);
+        var near = Math.min(ad, 1);
+        var far = Math.max(Math.min(ad, 2) - 1, 0);
+        var scale = 1 - 0.16 * near - 0.08 * far;
+        var blur = 3.6 * near + 4.5 * far;
+        var op = ad === 0 ? 1 : (ad === 1 ? 0.62 : Math.max(0, 0.4 - (ad - 1) * 0.3));
+        slide.style.transform =
+          'translateX(-50%) translateX(' + (d * step).toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
+        slide.style.filter = reduced ? 'none'
+          : 'blur(' + blur.toFixed(2) + 'px) brightness(' + (1 - 0.16 * near).toFixed(2) + ')';
+        slide.style.opacity = op.toFixed(2);
+        slide.style.zIndex = String(20 - Math.round(ad));
+        slide.classList.toggle('is-active', i === fsIndex);
+        slide.setAttribute('aria-hidden', i === fsIndex ? 'false' : 'true');
+      });
+      fsDots.forEach(function (dot, i) {
+        dot.classList.toggle('is-on', i === fsIndex);
+        dot.setAttribute('aria-selected', i === fsIndex ? 'true' : 'false');
+      });
+      loadReel(fsSlides[fsIndex]);
+      /* a reel that slides out of view stops playing */
+      fsSlides.forEach(function (slide, i) {
+        if (i === fsIndex) return;
+        var v = slide.querySelector('.film-video');
+        if (v && !v.paused) v.pause();
+        slide.classList.remove('is-playing');
+      });
+    }
+
+    function stopTimer() {
+      if (fsTimer) { clearInterval(fsTimer); fsTimer = null; }
+    }
+    function startTimer() {
+      stopTimer();
+      if (reduced || fsPlaying || document.hidden) return;
+      fsTimer = setInterval(function () { goTo(fsIndex + 1); }, AUTOPLAY_MS);
+    }
+    function goTo(next) {
+      fsIndex = (next + fsTotal) % fsTotal;
+      paint();
+      startTimer();
+    }
+
+    if (fsPrev) fsPrev.addEventListener('click', function () { goTo(fsIndex - 1); });
+    if (fsNext) fsNext.addEventListener('click', function () { goTo(fsIndex + 1); });
+    fsDots.forEach(function (dot) {
+      dot.addEventListener('click', function () {
+        var i = parseInt(dot.getAttribute('data-i'), 10);
+        if (!isNaN(i)) goTo(i);
+      });
+    });
+
+    fsSlides.forEach(function (slide) {
+      var video = slide.querySelector('.film-video');
+      var btn = slide.querySelector('.film-play');
+      if (!video) return;
+      var toggle = function () {
+        if (video.paused) {
+          fsSlides.forEach(function (other) {
+            if (other === slide) return;
+            var ov = other.querySelector('.film-video');
+            if (ov && !ov.paused) ov.pause();
+            other.classList.remove('is-playing');
+          });
+          var p = video.play();
+          if (p && p.catch) p.catch(function () {});
+          slide.classList.add('is-playing');
+          fsPlaying = true;
+          stopTimer();
+        } else {
+          video.pause();
+          slide.classList.remove('is-playing');
+          fsPlaying = false;
+          startTimer();
+        }
+      };
+      if (btn) btn.addEventListener('click', toggle);
+      video.addEventListener('click', toggle);
+      video.addEventListener('ended', function () {
+        slide.classList.remove('is-playing');
+        fsPlaying = false;
+        startTimer();
+      });
+    });
+
+    /* swipe / drag between reels */
+    var fsStage = fs.querySelector('.fs-stage');
+    if (fsStage) {
+      var sx = 0, sy = 0, swiping = false;
+      fsStage.addEventListener('pointerdown', function (e) {
+        if (e.button) return;
+        sx = e.clientX; sy = e.clientY; swiping = true;
+      });
+      fsStage.addEventListener('pointerup', function (e) {
+        if (!swiping) return;
+        swiping = false;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy)) goTo(fsIndex + (dx < 0 ? 1 : -1));
+      });
+      fsStage.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(fsIndex - 1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); goTo(fsIndex + 1); }
+      });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) stopTimer(); else startTimer();
+    });
+    window.addEventListener('resize', function () { paint(); });
+
+    paint();
+    startTimer();
+  }
+
+  /* ---- details: tap to open a crop on touch screens ---- */
+  var detItems = Array.prototype.slice.call(document.querySelectorAll('.det-item'));
+  if (detItems.length && window.matchMedia('(hover: none)').matches) {
+    detItems.forEach(function (item) {
+      item.addEventListener('click', function () {
+        var wasOpen = item.classList.contains('is-open');
+        detItems.forEach(function (o) { o.classList.remove('is-open'); });
+        if (wasOpen) return;
+        item.classList.add('is-open');
+        item.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduced ? 'auto' : 'smooth' });
+      });
+    });
   }
 
   onScroll();
