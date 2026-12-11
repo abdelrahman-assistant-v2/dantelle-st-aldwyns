@@ -122,6 +122,42 @@
   setTimeout(revealSweep, 400);
   setTimeout(revealSweep, 1200);
 
+  /* ---- in-page anchors: one eased glide, long enough to read as motion,
+     short enough that nobody waits. Any real scroll input cancels it. ---- */
+  var glideId = null;
+  function stopGlide() {
+    if (glideId) { cancelAnimationFrame(glideId); glideId = null; }
+  }
+  function glideTo(targetY) {
+    stopGlide();
+    var startY = window.scrollY || window.pageYOffset || 0;
+    var dist = targetY - startY;
+    if (reduced || Math.abs(dist) < 3) { window.scrollTo(0, targetY); return; }
+    var dur = Math.min(1250, Math.max(620, Math.abs(dist) * 0.5));
+    var t0 = 0;
+    var ease = function (t) { return 1 - Math.pow(1 - t, 4); };
+    function onKey(e) {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].indexOf(e.key) >= 0) cancel();
+    }
+    function cleanup() {
+      window.removeEventListener('wheel', cancel);
+      window.removeEventListener('touchstart', cancel);
+      window.removeEventListener('keydown', onKey);
+    }
+    function cancel() { stopGlide(); cleanup(); }
+    window.addEventListener('wheel', cancel, { passive: true });
+    window.addEventListener('touchstart', cancel, { passive: true });
+    window.addEventListener('keydown', onKey);
+    function step(now) {
+      if (!t0) t0 = now;
+      var t = Math.min(1, (now - t0) / dur);
+      window.scrollTo(0, startY + dist * ease(t));
+      if (t < 1) glideId = window.requestAnimationFrame(step);
+      else { glideId = null; cleanup(); }
+    }
+    glideId = window.requestAnimationFrame(step);
+  }
+
   /* smooth anchor scroll that respects the sticky header */
   document.querySelectorAll('a[href^="#"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
@@ -132,7 +168,7 @@
       e.preventDefault();
       var offset = head ? head.getBoundingClientRect().height - 1 : 0;
       var top = target.getBoundingClientRect().top + window.scrollY - offset;
-      window.scrollTo({ top: top, behavior: reduced ? 'auto' : 'smooth' });
+      glideTo(top);
       history.replaceState(null, '', id);
     });
   });
@@ -157,6 +193,38 @@
   var posters = Array.prototype.slice.call(document.querySelectorAll('.poster'));
   var wide = window.matchMedia('(min-width:761px)');
   var driftQueued = false;
+
+  /* the large photographs drift a short way inside their own frames. Each one
+     carries a few percent of overscale in CSS, so the drift never uncovers an
+     edge; the travel is capped by the room that overscale leaves. */
+  var paraImgs = Array.prototype.slice.call(
+    document.querySelectorAll('.bw-photo img, .atelier-media img, .det-item img')
+  );
+  var paraGeom = [];
+  function measureParas() {
+    var sy = window.scrollY || window.pageYOffset || 0;
+    paraGeom = paraImgs.map(function (img) {
+      var host = img.parentElement || img;
+      var r = host.getBoundingClientRect();
+      return { top: r.top + sy, height: r.height };
+    });
+  }
+  measureParas();
+  window.addEventListener('load', measureParas);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(measureParas); }
+
+  function parallaxFrame(vh, y) {
+    paraImgs.forEach(function (img, i) {
+      var g = paraGeom[i];
+      if (!g || !g.height) return;
+      var top = g.top - y;
+      if (top + g.height < -160 || top > vh + 160) return;
+      var p = (top + g.height / 2 - vh / 2) / vh;
+      p = Math.max(-1, Math.min(1, p));
+      var amp = Math.min(wide.matches ? 20 : 9, g.height * 0.036);
+      img.style.translate = '0 ' + (-p * amp).toFixed(1) + 'px';
+    });
+  }
 
   function driftFrame() {
     driftQueued = false;
@@ -186,6 +254,8 @@
       var amp = wide.matches ? [26, -18, 30, -22][i % 4] : [7, -5, 8, -6][i % 4];
       col.style.translate = '0 ' + (p * amp).toFixed(1) + 'px';
     });
+
+    parallaxFrame(vh, y);
   }
 
   if (!reduced) {
@@ -195,7 +265,7 @@
       window.requestAnimationFrame(driftFrame);
     };
     window.addEventListener('scroll', queueDrift, { passive: true });
-    window.addEventListener('resize', function () { measureCols(); queueDrift(); });
+    window.addEventListener('resize', function () { measureCols(); measureParas(); queueDrift(); });
     driftFrame();
   }
 

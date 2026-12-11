@@ -1310,3 +1310,203 @@ html{scroll-padding-top:calc(var(--head-h) + 16px)}
 .det-item.reveal:nth-child(3){ transition-delay:.24s,.24s,.24s,.24s,0s; }
 .det-item img{ transition:scale .8s var(--m-ease); }
 .det-item:hover img{ filter:none; }
+
+/* ==========================================================================
+   v73 — more motion, same layout   (requested: «زود موشن»)
+   A third motion pass, not a redesign: nothing here changes a size, a
+   position in flow, or the way the page scrolls. Only opacity, translate,
+   scale and box-shadow move, all on the compositor. No pinning, no snap, no
+   scroll-jacking. Every addition has a full static fallback at the end for
+   prefers-reduced-motion.
+   ========================================================================== */
+
+:root{
+  --m-lift:clamp(14px,1.6vw,26px);   /* parallax travel on the large images */
+}
+
+/* --------------------------------------------------------------------------
+   1. section headings: eyebrow, headline, standfirst arrive one after another
+   Animations (not transitions), so the hover states on the same elements keep
+   working untouched.
+   -------------------------------------------------------------------------- */
+@keyframes riseChild{
+  from{ opacity:0; translate:0 30px; }
+  to{ opacity:1; translate:0 0; }
+}
+@media (prefers-reduced-motion:no-preference){
+  .js .bw-head.reveal > *,
+  .js .appt-head.reveal > *,
+  .js .det-copy.reveal > *,
+  .js .atelier-copy.reveal > *{ opacity:1; }
+  .js .bw-head.reveal:not(.is-in) > *,
+  .js .appt-head.reveal:not(.is-in) > *,
+  .js .det-copy.reveal:not(.is-in) > *,
+  .js .atelier-copy.reveal:not(.is-in) > *{ opacity:0; }
+
+  .js .bw-head.reveal.is-in > *,
+  .js .appt-head.reveal.is-in > *,
+  .js .det-copy.reveal.is-in > *,
+  .js .atelier-copy.reveal.is-in > *{
+    animation:riseChild .95s var(--m-ease) both;
+  }
+  .js .bw-head.reveal.is-in > *:nth-child(1),
+  .js .appt-head.reveal.is-in > *:nth-child(1),
+  .js .det-copy.reveal.is-in > *:nth-child(1),
+  .js .atelier-copy.reveal.is-in > *:nth-child(1){ animation-delay:.02s; }
+  .js .bw-head.reveal.is-in > *:nth-child(2),
+  .js .appt-head.reveal.is-in > *:nth-child(2),
+  .js .det-copy.reveal.is-in > *:nth-child(2),
+  .js .atelier-copy.reveal.is-in > *:nth-child(2){ animation-delay:.14s; }
+  .js .bw-head.reveal.is-in > *:nth-child(3),
+  .js .appt-head.reveal.is-in > *:nth-child(3),
+  .js .det-copy.reveal.is-in > *:nth-child(3),
+  .js .atelier-copy.reveal.is-in > *:nth-child(3){ animation-delay:.26s; }
+  .js .det-copy.reveal.is-in > *:nth-child(4),
+  .js .atelier-copy.reveal.is-in > *:nth-child(4){ animation-delay:.38s; }
+  .js .atelier-copy.reveal.is-in > *:nth-child(5){ animation-delay:.5s; }
+
+  /* the three rules of THE DETAILS follow the standfirst */
+  .js .det-copy.reveal.is-in .det-list li{
+    animation:riseChild .9s var(--m-ease) both;
+  }
+  .js .det-copy.reveal.is-in .det-list li:nth-child(1){ animation-delay:.46s; }
+  .js .det-copy.reveal.is-in .det-list li:nth-child(2){ animation-delay:.56s; }
+  .js .det-copy.reveal.is-in .det-list li:nth-child(3){ animation-delay:.66s; }
+  .js .det-copy.reveal:not(.is-in) .det-list li{ opacity:0; }
+
+  /* the films standfirst trails its headline */
+  .js .sec-body .sec-note.reveal{ transition-delay:.14s; }
+}
+
+/* --------------------------------------------------------------------------
+   2. large imagery: a slow drift inside its own frame
+   The images carry a permanent few-percent overscale so the drift never
+   uncovers an edge. JS moves `translate`; the reveal and hover zoom stay on
+   `scale`, so the two never fight.
+   -------------------------------------------------------------------------- */
+.atelier-media{ overflow:hidden; }
+.bw-photo img,
+.atelier-media img,
+.det-item img{ will-change:translate; }
+
+.bw-photo.reveal img{ scale:1.14; }
+.bw-photo.reveal.is-in img{ scale:1.08; }
+.bw-photo.reveal.is-in:hover img{ scale:1.12; }
+
+.atelier-media.reveal img{ scale:1.1; }
+.atelier-media.reveal.is-in img{ scale:1.08; }
+.atelier-media.reveal.is-in:hover img{ scale:1.11; }
+
+.det-item.reveal img{ scale:1.09; }
+.det-item.reveal.is-in img{ scale:1.08; }
+.det-item.reveal.is-in:hover img{ scale:1.12; }
+
+/* the cards travel a little further before they settle */
+.bw-photo.reveal,
+.bw-tile.reveal{ translate:0 54px; }
+.atelier-media.reveal{ translate:0 48px; }
+
+/* --------------------------------------------------------------------------
+   3. THE FILMS: the reel strip fans up, one frame after another
+   -------------------------------------------------------------------------- */
+@keyframes reelIn{
+  from{ opacity:0; translate:0 46px; }
+  to{ opacity:1; translate:0 0; }
+}
+@media (prefers-reduced-motion:no-preference){
+  .fs .fs-stage{ scale:.96; transition:scale 1.4s var(--m-ease); }
+  .fs.reveal.is-in .fs-stage{ scale:1; }
+  .js .fs.reveal.is-in .fs-slide{ animation:reelIn 1.15s var(--m-ease) both; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(1){ animation-delay:.06s; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(2){ animation-delay:.14s; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(3){ animation-delay:.22s; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(4){ animation-delay:.30s; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(5){ animation-delay:.38s; }
+  .js .fs.reveal.is-in .fs-slide:nth-child(6){ animation-delay:.46s; }
+  .js .fs.reveal.is-in .fs-nav{ animation:riseChild .9s var(--m-ease) .55s both; }
+}
+
+/* the reel card answers the pointer: it lifts, the film inside breathes out */
+.film-frame{
+  transition:box-shadow .5s ease, translate .55s var(--m-ease), border-color .5s ease;
+}
+.fs-slide.is-active:hover .film-frame{
+  translate:0 -4px;
+  border-color:rgba(201,162,75,.55);
+  box-shadow:0 34px 74px rgba(0,0,0,.6);
+}
+.film-video{ transition:scale 1.1s var(--m-ease); }
+.fs-slide.is-active:hover .film-video{ scale:1.035; }
+.film figcaption .bg-cap{ transition:color .35s ease, translate .45s var(--m-ease); }
+.fs-slide.is-active:hover figcaption .bg-cap{ color:var(--brass); translate:3px 0; }
+.film-play span{ transition:background .25s ease, scale .4s var(--m-ease), opacity .3s ease; }
+.fs-slide.is-active:hover .film-play span{ scale:1.08; }
+
+/* --------------------------------------------------------------------------
+   4. links and small controls: a brass hairline draws itself under the word
+   -------------------------------------------------------------------------- */
+.credit a,
+.map-card .map-link,
+.foot-col a,
+.ticket-phone{
+  background-image:linear-gradient(var(--brass),var(--brass));
+  background-repeat:no-repeat;
+  background-position:0 100%;
+  background-size:0% 1px;
+  transition:background-size .5s var(--m-ease), color .25s ease, border-color .25s ease;
+}
+.credit a:hover,
+.map-card .map-link:hover,
+.foot-col a:hover,
+.ticket-phone:hover{ background-size:100% 1px; }
+
+/* the details strip dims the crops you are not looking at */
+.det-strip .det-item{ transition:flex-grow .7s var(--ease-out), opacity .5s ease; }
+@media (hover:hover){
+  .det-strip:hover .det-item:not(:hover){ opacity:.9; }
+}
+
+/* the ticket's barcode gets a slow scan */
+.barcode{ position:relative; overflow:hidden; }
+.barcode::after{
+  content:"";
+  position:absolute;top:0;bottom:0;width:26%;
+  background:linear-gradient(90deg,rgba(244,236,219,0) 0%,rgba(244,236,219,.55) 50%,rgba(244,236,219,0) 100%);
+  translate:-120% 0;
+  animation:scan 7.5s ease-in-out 3s infinite;
+  pointer-events:none;
+}
+@keyframes scan{
+  0%{ translate:-120% 0; }
+  55%,100%{ translate:430% 0; }
+}
+
+/* --------------------------------------------------------------------------
+   5. the seam between sections draws a touch more slowly, and the brides wall
+   keeps its column rhythm
+   -------------------------------------------------------------------------- */
+.stitch{ transition:background-size 1.35s var(--m-ease); }
+
+/* --------------------------------------------------------------------------
+   6. full static fallback
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion:reduce){
+  .js .bw-head.reveal > *, .js .appt-head.reveal > *,
+  .js .det-copy.reveal > *, .js .atelier-copy.reveal > *,
+  .js .det-copy.reveal .det-list li,
+  .js .fs.reveal.is-in .fs-slide, .js .fs.reveal.is-in .fs-nav{
+    opacity:1 !important; translate:none !important; animation:none !important;
+  }
+  .bw-photo.reveal img,.bw-photo.reveal.is-in img,
+  .atelier-media.reveal img,.atelier-media.reveal.is-in img,
+  .det-item.reveal img,.det-item.reveal.is-in img{ scale:none !important; transition:none !important; }
+  .bw-photo.reveal,.bw-tile.reveal,.atelier-media.reveal{ translate:none !important; }
+  .fs .fs-stage{ scale:1 !important; transition:none !important; }
+  .film-video,.film-frame,.film-play span,.film figcaption .bg-cap{ transition:none !important; }
+  .fs-slide.is-active:hover .film-frame{ translate:none; }
+  .fs-slide.is-active:hover .film-video{ scale:none; }
+  .fs-slide.is-active:hover figcaption .bg-cap{ translate:none; }
+  .credit a,.map-card .map-link,.foot-col a,.ticket-phone{ background-image:none; }
+  .barcode::after{ display:none; }
+  .det-strip:hover .det-item:not(:hover){ opacity:1; }
+}
